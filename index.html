@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Turnos de Juan David</title>
+<meta name="claude:search" content="Calendario mensual interactivo de turnos de trabajo con vista de mes y agenda, filtros por tipo, resumen de días trabajados y libres, notas por día y modo presentación. Cuadrante u horario de turnos en tarjetas de colores, claro y oscuro.">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config={darkMode:'class'}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.383.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
+<style>body{font-family:Barlow,system-ui,sans-serif}.font-serif{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700}.ruta{background-color:#f8f8f3;background-image:radial-gradient(circle at 100% 0,rgba(0,82,204,.16),transparent 38rem),radial-gradient(circle at 80% 0,rgba(240,68,56,.12),transparent 24rem),linear-gradient(rgba(16,55,100,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(16,55,100,.05) 1px,transparent 1px),radial-gradient(rgba(16,55,100,.07) .7px,transparent .8px);background-size:100% 100%,100% 100%,48px 48px,48px 48px,6px 6px}.dark .ruta,.dark.ruta,.dark body.ruta{background-color:#0c141f;background-image:radial-gradient(circle at 100% 0,rgba(37,110,255,.25),transparent 38rem),radial-gradient(circle at 75% 0,rgba(255,90,70,.14),transparent 24rem),linear-gradient(rgba(150,190,230,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(150,190,230,.05) 1px,transparent 1px),linear-gradient(160deg,#0a1d33,#111a24);background-size:100% 100%,100% 100%,48px 48px,48px 48px,100% 100%}</style>
+<style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}@media(prefers-reduced-motion:reduce){*{transition:none!important}}</style>
+</head>
+<body class="ruta min-h-screen text-slate-900 dark:text-slate-100 tabular-nums">
+<div id="root"></div>
+<script>
+(()=>{
+"use strict";
+const { useState, useEffect, useRef } = React;
+const K = {
+    M: ['Mañana', 'Mañana', 'bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100', 'Sunrise'],
+    T: ['Tarde', 'Tarde', 'bg-blue-100 text-blue-900 dark:bg-blue-800 dark:text-blue-50', 'Sunset'],
+    MT: ['Mañana y tarde', 'M + T', 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100', 'Sun'],
+    CT: ['Colación Tarde', 'Colación', 'bg-violet-100 text-violet-900 dark:bg-violet-900 dark:text-violet-100', 'Coffee'],
+    N: ['Noche / Por confirmar', 'Noche', 'bg-slate-800 text-white dark:bg-indigo-200 dark:text-indigo-950', 'Moon'],
+    L: ['Libre', 'Libre', 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300', 'Leaf']
+};
+const sig = k => k === 'L' ? '—' : k;
+const BAR = { M: 'bg-amber-500', T: 'bg-blue-600', MT: 'bg-emerald-500', CT: 'bg-violet-500', N: 'bg-indigo-900 dark:bg-indigo-300', L: 'bg-slate-300 dark:bg-slate-600' };
+const ORIG = 'MT CT L CT T T L T N L L T T T L L T L L L L L L L T T CT T L M L'.split(' ');
+const MES = 'Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'.split(' ');
+const DS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const CHECK = ['Uniforme listo', 'Colación preparada', 'Traslado coordinado'];
+const load = () => { try {
+    return JSON.parse(localStorage.getItem('turnos-jd')) || {};
+}
+catch (e) {
+    return {};
+} };
+const card = 'rounded-2xl border border-slate-900/10 dark:border-white/10 bg-white/80 dark:bg-slate-800/70 backdrop-blur shadow-lg shadow-blue-950/10';
+const btn = card + ' px-3 py-2 text-sm font-medium inline-flex items-center gap-2 hover:-translate-y-0.5 transition';
+function Icon({ n }) { const r = useRef(); useEffect(() => { try {
+    const s = lucide.createElement(lucide[n]);
+    s.setAttribute('width', 16);
+    s.setAttribute('height', 16);
+    r.current.replaceChildren(s);
+}
+catch (e) { } }, [n]); return React.createElement("span", { ref: r, "aria-hidden": "true", className: "inline-flex shrink-0" }); }
+const Chip = ({ k, short }) => React.createElement("span", { className: `inline-flex max-w-full items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-bold ${K[k][2]}` },
+    sig(k),
+    React.createElement("span", { className: short ? 'hidden sm:inline truncate font-medium' : 'font-medium' }, K[k][short ? 1 : 0]));
+function App() {
+    var _a;
+    const now = new Date();
+    const [saved] = useState(load);
+    const [sh, setSh] = useState(((_a = saved.sh) === null || _a === void 0 ? void 0 : _a.length) === 31 ? saved.sh : ORIG);
+    const [notes, setNotes] = useState(saved.notes || {});
+    const [chk, setChk] = useState(saved.chk || {});
+    const [m, setM] = useState(11), [y, setY] = useState(2026);
+    const [f, setF] = useState('all'), [q, setQ] = useState(''), [sel, setSel] = useState(null);
+    const [view, setView] = useState(innerWidth < 640 ? 'agenda' : 'mes');
+    const [pres, setPres] = useState(false), [sure, setSure] = useState(false);
+    const [dark, setDark] = useState(matchMedia('(prefers-color-scheme: dark)').matches);
+    useEffect(() => { document.documentElement.classList.toggle('dark', dark); document.documentElement.style.colorScheme = dark ? 'dark' : 'light'; }, [dark]);
+    useEffect(() => { try {
+        localStorage.setItem('turnos-jd', JSON.stringify({ sh, notes, chk }));
+    }
+    catch (e) { } }, [sh, notes, chk]);
+    useEffect(() => { const h = e => e.key === 'Escape' && setSel(null); addEventListener('keydown', h); return () => removeEventListener('keydown', h); }, []);
+    const len = new Date(y, m + 1, 0).getDate(), off = (new Date(y, m, 1).getDay() + 6) % 7;
+    const days = Array.from({ length: len }, (_, i) => i + 1);
+    const wd = d => DS[(off + d - 1) % 7];
+    const count = k => days.filter(d => sh[d - 1] === k).length;
+    const current = m === now.getMonth() && y === now.getFullYear();
+    const future = new Date(y, m, 1) > now;
+    const next = days.find(d => sh[d - 1] !== 'L' && (current ? d >= now.getDate() : future));
+    const hit = d => { const k = sh[d - 1], s = q.trim().toLowerCase(); return (f === 'all' || f === k) && (!s || (/^\d+$/.test(s) ? d === +s : `${wd(d)} ${k} ${K[k][0]} ${notes[d] || ''}`.toLowerCase().includes(s))); };
+    const today = d => current && d === now.getDate();
+    const listed = days.filter(hit);
+    return React.createElement("main", { className: "mx-auto max-w-5xl p-3 sm:p-6 space-y-3" },
+        React.createElement("header", { className: card + ' relative overflow-hidden flex flex-wrap items-end justify-between gap-3 p-4 pt-6 sm:p-6 sm:pt-8' },
+            React.createElement("div", { "aria-hidden": "true", className: "absolute inset-x-0 top-0" },
+                React.createElement("div", { className: "h-1.5 bg-blue-700" }),
+                React.createElement("div", { className: "h-1 bg-red-500" })),
+            React.createElement("div", { className: "min-w-0" },
+                React.createElement("span", { className: "inline-block mb-2 rounded-md bg-blue-800 text-white px-2 py-1 text-sm font-semibold" },
+                    MES[m],
+                    " ",
+                    y),
+                React.createElement("h1", { className: "font-serif text-4xl sm:text-6xl leading-none text-blue-950 dark:text-white" }, "Juan David Sep\u00FAlveda Almendra"),
+                React.createElement("p", { className: "text-sm text-slate-600 dark:text-slate-300" }, "Tablero de turnos. La planilla original no especifica mes ni a\u00F1o.")),
+            React.createElement("div", { className: "flex gap-2" },
+                React.createElement("button", { className: btn, onClick: () => setDark(!dark) },
+                    React.createElement(Icon, { n: dark ? 'Sun' : 'Moon' }),
+                    dark ? 'Claro' : 'Oscuro'),
+                React.createElement("button", { className: btn, "aria-pressed": pres, onClick: () => { setPres(!pres); setSure(false); } },
+                    React.createElement(Icon, { n: "Presentation" }),
+                    pres ? 'Salir' : 'Presentación'))),
+        React.createElement("section", { className: "grid grid-cols-2 sm:grid-cols-4 gap-3" },
+            React.createElement("div", { className: card + ' col-span-2 p-4 !bg-blue-800 !text-white border-l-8 !border-l-red-500' },
+                React.createElement("div", { className: "text-sm" }, current ? 'Próximo turno (incluye hoy)' : 'Primer turno del mes'),
+                next ? React.createElement("button", { className: "text-left", onClick: () => setSel(next) },
+                    React.createElement("div", { className: "font-serif text-3xl" },
+                        today(next) ? 'Hoy, ' : '',
+                        wd(next),
+                        " ",
+                        next),
+                    React.createElement("div", null,
+                        sh[next - 1],
+                        " \u00B7 ",
+                        K[sh[next - 1]][0])) : React.createElement("div", { className: "text-xl" }, "Sin turnos pr\u00F3ximos")),
+            [['Días trabajados', len - count('L')], ['Días libres', count('L')]].map(([t, v]) => React.createElement("div", { key: t, className: card + ' p-4' },
+                React.createElement("div", { className: "font-serif text-5xl text-blue-800 dark:text-blue-300" }, v),
+                React.createElement("div", { className: "text-sm" }, t)))),
+        React.createElement("nav", { className: "flex flex-wrap gap-2", "aria-label": "Filtros por turno" }, ['all', ...Object.keys(K)].map(k => React.createElement("button", { key: k, "aria-pressed": f === k, onClick: () => setF(k), className: `rounded-full border px-3 py-1.5 text-sm font-medium transition ${f === k ? 'ring-2 ring-blue-600 ' : ''}${k === 'all' ? 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600' : K[k][2] + ' border-transparent'}` }, k === 'all' ? `Todos ${len}` : `${sig(k)} ${K[k][0]} · ${count(k)}`))),
+        React.createElement("div", { className: "flex flex-wrap gap-2" },
+            React.createElement("input", { type: "search", value: q, onChange: e => setQ(e.target.value), placeholder: "Buscar d\u00EDa, turno o nota", "aria-label": "Buscar", className: card + ' flex-1 min-w-[180px] px-3 py-2' }),
+            React.createElement("select", { "aria-label": "Mes", className: card + ' px-2', value: m, onChange: e => { setM(+e.target.value); setSel(null); } }, MES.map((n, i) => React.createElement("option", { key: n, value: i }, n))),
+            React.createElement("select", { "aria-label": "A\u00F1o", className: card + ' px-2', value: y, onChange: e => { setY(+e.target.value); setSel(null); } }, [2025, 2026, 2027, 2028].map(n => React.createElement("option", { key: n }, n))),
+            React.createElement("button", { className: btn, onClick: () => setView(view === 'mes' ? 'agenda' : 'mes') },
+                React.createElement(Icon, { n: view === 'mes' ? 'List' : 'Calendar' }),
+                view === 'mes' ? 'Agenda' : 'Mes')),
+        len < 31 && React.createElement("p", { className: "text-sm" },
+            "Este mes tiene ",
+            len,
+            " d\u00EDas: los datos de los d\u00EDas ",
+            len + 1,
+            " a 31 se conservan, pero no se muestran."),
+        view === 'mes' ? React.createElement("section", { className: "grid grid-cols-7 gap-1 sm:gap-2" },
+            DS.map(d => React.createElement("div", { key: d, className: "text-center text-xs font-semibold" }, d)),
+            Array.from({ length: off }, (_, i) => React.createElement("div", { key: 'x' + i })),
+            days.map(d => React.createElement("button", { key: d, onClick: () => setSel(d), "aria-label": `${wd(d)} ${d}, ${K[sh[d - 1]][0]}`, className: card + ` !rounded-xl relative overflow-hidden min-w-0 min-h-[84px] sm:min-h-[112px] py-2 pl-2 pr-0.5 sm:p-3 sm:pl-4 flex flex-col justify-between items-start gap-2 transition duration-200 hover:-translate-y-1 hover:shadow-xl ${hit(d) ? '' : 'opacity-25'} ${today(d) ? 'ring-2 ring-red-500' : ''}` },
+                React.createElement("span", { "aria-hidden": "true", className: 'absolute left-0 inset-y-0 w-1 sm:w-1.5 ' + BAR[sh[d - 1]] }),
+                React.createElement("span", { className: 'font-serif text-2xl sm:text-3xl leading-none ' + (today(d) ? 'text-red-600 dark:text-red-400' : '') },
+                    d,
+                    notes[d] ? ' •' : ''),
+                React.createElement(Chip, { k: sh[d - 1], short: true })))) : React.createElement("section", { className: "space-y-2" },
+            listed.map(d => React.createElement("button", { key: d, onClick: () => setSel(d), className: card + ' relative overflow-hidden w-full p-3 pl-5 flex items-center gap-3 text-left transition hover:-translate-y-0.5 ' + (today(d) ? 'ring-2 ring-red-500' : '') },
+                React.createElement("span", { "aria-hidden": "true", className: 'absolute left-0 inset-y-0 w-1.5 ' + BAR[sh[d - 1]] }),
+                React.createElement("span", { className: "w-14 font-serif text-3xl" },
+                    d,
+                    React.createElement("small", { className: "block font-sans text-xs" }, wd(d))),
+                React.createElement("span", { className: "flex-1 min-w-0" },
+                    React.createElement(Chip, { k: sh[d - 1] }),
+                    notes[d] && React.createElement("span", { className: "block text-sm truncate" }, notes[d])),
+                React.createElement(Icon, { n: "ChevronRight" }))),
+            !listed.length && React.createElement("p", null, "Ning\u00FAn d\u00EDa coincide. Prueba con otro filtro o b\u00FAsqueda.")),
+        !pres && React.createElement("button", { className: btn, onClick: () => { if (!sure) {
+                setSure(true);
+                return;
+            } setSh(ORIG); setSure(false); } },
+            React.createElement(Icon, { n: "RotateCcw" }),
+            sure ? 'Confirmar: restaurar turnos' : 'Resetear a planilla original'),
+        sel && React.createElement("div", { className: "fixed inset-0 z-20 bg-slate-950/50 flex justify-end", onClick: () => setSel(null) },
+            React.createElement("aside", { role: "dialog", "aria-modal": "true", onClick: e => e.stopPropagation(), style: { paddingTop: 'calc(1.25rem + env(safe-area-inset-top, 0px))', paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }, className: "h-full w-full max-w-sm overflow-y-auto bg-stone-50 dark:bg-slate-900 border-l-4 border-blue-700 px-5 space-y-5 shadow-2xl" },
+                React.createElement("div", { className: "flex justify-between" },
+                    React.createElement("h2", { className: "font-serif text-3xl" },
+                        wd(sel),
+                        " ",
+                        sel,
+                        " de ",
+                        MES[m].toLowerCase()),
+                    React.createElement("button", { className: btn, "aria-label": "Cerrar", onClick: () => setSel(null) }, "\u2715")),
+                React.createElement("div", { className: 'rounded-2xl p-4 ' + K[sh[sel - 1]][2] },
+                    React.createElement(Icon, { n: K[sh[sel - 1]][3] }),
+                    React.createElement("div", { className: "text-4xl font-black" }, sig(sh[sel - 1])),
+                    React.createElement("div", null, K[sh[sel - 1]][0])),
+                pres ? (notes[sel] && React.createElement("p", null, notes[sel])) : React.createElement(React.Fragment, null,
+                    React.createElement("label", { className: "block text-sm font-semibold" },
+                        "Editar turno",
+                        React.createElement("select", { value: sh[sel - 1], onChange: e => setSh(sh.map((v, i) => i === sel - 1 ? e.target.value : v)), className: card + ' mt-1 w-full p-2' }, Object.keys(K).map(k => React.createElement("option", { key: k, value: k },
+                            sig(k),
+                            " \u00B7 ",
+                            K[k][0])))),
+                    React.createElement("label", { className: "block text-sm font-semibold" },
+                        "Notas personales",
+                        React.createElement("textarea", { rows: "3", value: notes[sel] || '', onChange: e => setNotes({ ...notes, [sel]: e.target.value }), placeholder: "Hora de colaci\u00F3n, traslado\u2026", className: card + ' mt-1 w-full p-2 font-normal' })),
+                    React.createElement("fieldset", { className: "space-y-2" },
+                        React.createElement("legend", { className: "font-semibold text-sm" }, "Checklist"),
+                        CHECK.map(c => { const id = sel + c; return React.createElement("label", { key: c, className: "flex gap-2" },
+                            React.createElement("input", { type: "checkbox", checked: !!chk[id], onChange: e => setChk({ ...chk, [id]: e.target.checked }) }),
+                            c); }))))));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App, null));
+})();
+</script>
+</body>
+</html>
